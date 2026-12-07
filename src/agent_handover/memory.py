@@ -15,12 +15,24 @@ import re
 from datetime import datetime
 from pathlib import Path
 
-DATE_RE = re.compile(r"\d{4}-\d{2}-\d{2}")
 HEADER = "<!-- agent-handover | layer{layer} | {date} -->\n"
 
 
 def _safe_tag(tag: str) -> str:
-    return tag.replace("/", "-").replace(" ", "_")
+    # Backslash is a path separator on Windows, so it must not survive either.
+    return tag.replace("/", "-").replace("\\", "-").replace(" ", "_")
+
+
+def _check_date(date_str: str) -> None:
+    # date_str becomes part of the target path; only a real YYYY-MM-DD date
+    # keeps the write inside the store root (no "../" escapes).
+    try:
+        ok = re.fullmatch(r"\d{4}-\d{2}-\d{2}", date_str) is not None
+        datetime.strptime(date_str, "%Y-%m-%d")
+    except ValueError:
+        ok = False
+    if not ok:
+        raise ValueError(f"invalid date_str (expected YYYY-MM-DD): {date_str!r}")
 
 
 class MemoryStore:
@@ -30,13 +42,10 @@ class MemoryStore:
     # -- write ----------------------------------------------------------
     def write(self, layer: int, content: str, tag: str = "general",
               date_str: str | None = None, dry_run: bool = False) -> Path:
-        if isinstance(layer, bool) or layer not in (1, 2, 3):
+        if isinstance(layer, bool) or layer not in (1, 2, 3):  # True == 1
             raise ValueError(f"invalid layer: {layer!r}")
         date_str = date_str or datetime.now().strftime("%Y-%m-%d")
-        # date_str becomes part of the path; "2026/10/22" or "../x" would
-        # write outside the layer directory.
-        if not DATE_RE.fullmatch(date_str):
-            raise ValueError(f"date_str must be YYYY-MM-DD, got {date_str!r}")
+        _check_date(date_str)
         ym = date_str[:7]
         safe_tag = _safe_tag(tag)
 

@@ -191,7 +191,10 @@ script and the `AGENTS.md` block.
 - [x] adapter: **OpenCode** (`AGENTS.md` bootstrap + end-of-session handover)
 - [x] `agent-handover run` with declarative step config (TOML)
 - [ ] handover quality scoring (was the note actually useful next session?)
+- [ ] adapter: **Grok Build** (next — planned, not yet released)
 - [ ] adapters: NotebookLM, sqlite-vec
+
+In progress (not part of this package yet): Dots Coordinator, phone approvals via T3 Code.
 
 Issues and PRs welcome — especially reports from other agent stacks
 (Codex CLI, Cline, OpenCode).

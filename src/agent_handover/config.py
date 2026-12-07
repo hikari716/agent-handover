@@ -42,32 +42,6 @@ from agent_handover.memory import MemoryStore
 
 DEFAULT_CHECKPOINT = ".agent-handover/checkpoint.json"
 
-_PATH = (str, Path)
-
-
-def _section(config: dict[str, Any], name: str) -> dict[str, Any]:
-    value = config.get(name, {})
-    if not isinstance(value, dict):
-        raise ValueError(f"[{name}] must be a table, got {type(value).__name__}")
-    return value
-
-
-def _get(section: dict[str, Any], where: str, key: str, types: type | tuple[type, ...],
-         default: Any = None) -> Any:
-    """Read an optional key, rejecting wrong types instead of coercing them.
-
-    Coercion is how ``push = "false"`` (a non-empty, truthy string) used to push.
-    """
-    value = section.get(key, default)
-    if value is None:
-        return None
-    types = types if isinstance(types, tuple) else (types,)
-    # bool is an int subclass; never let it pass for an int.
-    if not isinstance(value, types) or (isinstance(value, bool) and bool not in types):
-        names = "/".join(t.__name__ for t in types)
-        raise ValueError(f"[{where}].{key} must be {names}, got {type(value).__name__}: {value!r}")
-    return value
-
 
 def load_config(path: Path | str) -> dict[str, Any]:
     """Parse a TOML handover config file into a dict."""
@@ -93,31 +67,31 @@ def build_engine_from_config(
     overrides ``[handover].checkpoint``.
     """
     handover = _section(config, "handover")
-    memory_dir = _get(handover, "handover", "memory_dir", _PATH, "memory")
-    tag = _get(handover, "handover", "tag", str, "general")
-    cp_path = checkpoint or _get(handover, "handover", "checkpoint", _PATH, DEFAULT_CHECKPOINT)
-    pause_file = _get(handover, "handover", "pause_file", _PATH)
+    memory_dir = _opt(handover, "handover", "memory_dir", str, "memory")
+    tag = _opt(handover, "handover", "tag", str, "general")
+    cp_path = checkpoint or _opt(handover, "handover", "checkpoint", str, DEFAULT_CHECKPOINT)
+    pause_file = _opt(handover, "handover", "pause_file", str, None)
 
     note_cfg = _section(config, "note")
-    session_note = note if note is not None else _get(note_cfg, "note", "session", str)
+    session_note = note if note is not None else _opt(note_cfg, "note", "session", str, None)
     if session_note is None:
         raise ValueError(
             "no session note: pass note=... (CLI --note) or set [note].session in the config"
         )
     state = (current_state if current_state is not None
-             else _get(note_cfg, "note", "current_state", str))
+             else _opt(note_cfg, "note", "current_state", str, None))
     if state is None:
         state = session_note
 
     backend_cfg = _section(config, "backend")
     backend = _build_backend(backend_cfg, memory_dir, push)
-    commit_msg = _get(backend_cfg, "backend", "message", str, f"handover: {tag} session")
+    commit_msg = _opt(backend_cfg, "backend", "message", str, f"handover: {tag} session")
 
     store = MemoryStore(memory_dir)
     steps = [
         Step("session_note", lambda: store.write(1, session_note, tag=tag)),
         Step("current_state", lambda: store.write(2, state)),
-        Step("publish", lambda: _require(backend.publish(commit_msg))),
+        Step("publish", lambda: _require(backend.publish(commit_msg), backend)),
     ]
     return HandoverEngine(
         steps=steps,
@@ -126,29 +100,55 @@ def build_engine_from_config(
     )
 
 
-def _build_backend(backend_cfg: dict[str, Any], memory_dir: str | Path,
+def _build_backend(backend_cfg: dict[str, Any], memory_dir: str,
                    push: bool | None) -> GitBackend | NullBackend:
-    btype = _get(backend_cfg, "backend", "type", str, "git")
+    btype = _opt(backend_cfg, "backend", "type", str, "git")
     if btype == "null":
         return NullBackend()
     if btype == "git":
-        do_push = _get(backend_cfg, "backend", "push", bool, True) if push is None else push
-        paths = _get(backend_cfg, "backend", "paths", (str, list)) or [str(memory_dir)]
+        # Type-check push: `push = "false"` is a truthy string and used to push.
+        cfg_push = _opt(backend_cfg, "backend", "push", bool, True)
+        do_push = cfg_push if push is None else push
+        paths = backend_cfg.get("paths") or [str(memory_dir)]
         if isinstance(paths, str):  # `paths = "memory"` must not become m, e, m, ...
             paths = [paths]
-        if not all(isinstance(p, str) for p in paths):
-            raise ValueError(f"[backend].paths must be a list of strings, got {paths!r}")
+        if not isinstance(paths, list) or not all(isinstance(p, str) for p in paths):
+            raise ValueError(f"backend.paths must be a string or a list of strings, got {paths!r}")
         return GitBackend(
-            _get(backend_cfg, "backend", "repo_dir", _PATH, "."),
+            _opt(backend_cfg, "backend", "repo_dir", str, "."),
             paths=paths,
-            branch=_get(backend_cfg, "backend", "branch", str, "main"),
-            remote=_get(backend_cfg, "backend", "remote", str, "origin"),
+            branch=_opt(backend_cfg, "backend", "branch", str, "main"),
+            remote=_opt(backend_cfg, "backend", "remote", str, "origin"),
             push=do_push,
         )
     raise ValueError(f"unknown backend type: {btype!r} (expected 'git' or 'null')")
 
 
-def _require(ok: bool) -> None:
+def _section(config: dict[str, Any], name: str) -> dict[str, Any]:
+    value = config.get(name, {})
+    if not isinstance(value, dict):
+        raise ValueError(f"[{name}] must be a table, got {type(value).__name__}")
+    return value
+
+
+def _opt(section: dict[str, Any], section_name: str, key: str, typ: type, default: Any) -> Any:
+    """Return ``section[key]`` (or ``default`` when absent), checking its type.
+
+    TOML has no null, so an explicit ``None`` can only come from a dict built in
+    Python; it is rejected like any other wrong type.
+    """
+    if key not in section:
+        return default
+    value = section[key]
+    if not isinstance(value, typ):
+        raise ValueError(
+            f"{section_name}.{key} must be a {typ.__name__}, got {type(value).__name__} ({value!r})"
+        )
+    return value
+
+
+def _require(ok: bool, backend: object = None) -> None:
     """Turn a backend's boolean result into a checkpointable failure."""
     if not ok:
-        raise RuntimeError("backend.publish failed")
+        reason = getattr(backend, "last_error", None)
+        raise RuntimeError("backend.publish failed" + (f": {reason}" if reason else ""))

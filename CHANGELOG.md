@@ -2,6 +2,33 @@
 
 ## Unreleased
 
+- Fix: `GitBackend.publish()` retried after a failed push (the engine keeps
+  `publish` pending) now pushes the commit from the earlier attempt. It used to
+  see "nothing staged", return success and mark the handover completed while
+  the commit was still only local.
+- Fix: a corrupt or malformed checkpoint makes `agent-handover check`/`status`
+  print `error: ...` and exit `3`. It used to crash with exit 1, which the
+  session guard reads as "resume needed" and so looped on the broken file.
+  `Checkpoint.load()` raises `CheckpointError` (a `ValueError`) naming the file.
+- Fix: TOML config values are type-checked. `push = "false"` (a string) was
+  truthy and pushed; it and other wrong types now raise `ValueError` naming the
+  field (e.g. `backend.push must be a bool`).
+- `agent-handover run` reports a missing/invalid config, a failed step or a
+  PAUSE file as `error: ...` on stderr with exit 1 instead of a traceback.
+- `GitBackend.last_error` records why `publish()` failed (git's stderr, a
+  timeout, or git not being installed — that used to raise `FileNotFoundError`),
+  and the `backend.publish failed` step error now includes it.
+  `GitBackend(timeout=...)` must be a positive int.
+- Security: `GitBackend` passes `--` before paths/remote/branch, so a config
+  value starting with `-` (e.g. `branch = "--receive-pack=<cmd>"` in a TOML
+  config) can no longer be parsed as a git option and run a command on push.
+- Security: `MemoryStore.write()` rejects a `date_str` that is not a real
+  `YYYY-MM-DD` date (it is part of the target path, so `"../../x"` wrote
+  outside the store root), and backslashes in tags are sanitized too.
+- `agent-handover run` names the config file in an invalid-TOML error
+  (`load_config()` raises `ValueError("invalid TOML in <path>: ...")`).
+- `MemoryStore.write()` rejects `layer=True` (it equals 1 and wrote a Layer-1 note).
+- CI: workflows run with a read-only `GITHUB_TOKEN` by default.
 - Fix: `HandoverEngine.run()` resuming an interrupted checkpoint no longer skips
   steps the checkpoint did not know about (it previously executed nothing and
   still marked the run completed).
@@ -17,18 +44,6 @@
   block on every re-install when a stray END marker precedes it.
 - Fix: `[backend].paths = "memory"` (a string) is accepted as one path.
 - 46 new unit tests (100 total); coverage 92% -> 98%.
-- Fix: a corrupt or wrongly shaped checkpoint raises `CheckpointError`, and
-  `agent-handover check`/`status` exit 3 with a one-line message. Before, the
-  traceback exited 1, which the session-start guard reads as "resume needed".
-- Fix: `agent-handover run` reports a missing/invalid config, a failed step or
-  a PAUSE on stderr and exits 1 instead of printing a traceback.
-- Fix: config values are type-checked; `push = "false"` (a truthy string) no
-  longer pushes, and wrong types raise `ValueError` naming the key.
-- Fix: `GitBackend.publish()` returns `False` when git is not installed, and
-  rejects a non-positive `timeout`.
-- Fix: `MemoryStore.write()` rejects a `date_str` that is not `YYYY-MM-DD`
-  (`"2026/10/22"` or `"../x"` wrote outside the layer directory) and `layer=True`.
-- 27 new unit tests (127 total).
 
 ## 0.5.1 — 2026-07-13
 

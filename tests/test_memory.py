@@ -54,3 +54,10 @@ def test_layer1_note_count(tmp_path):
     store.write(1, "b", tag="t2", date_str="2026-06-02")
     assert store.layer1_note_count() == 2
     assert store.layer1_note_count("2026-06") == 2
+
+
+def test_bool_layer_rejected(tmp_path):
+    # True == 1, so `layer=True` used to write a Layer-1 note.
+    with pytest.raises(ValueError, match="layer"):
+        MemoryStore(tmp_path).write(True, "x")
+    assert not any(tmp_path.rglob("*.md"))
