@@ -8,6 +8,9 @@
 - Fix: `HandoverEngine.run()` no longer re-runs every step (incl. publish)
   when an interrupted checkpoint already has all steps done but was never
   marked completed.
+
+## 0.5.2 — 2026-12-07
+
 - Fix: `GitBackend.publish()` retried after a failed push (the engine keeps
   `publish` pending) now pushes the commit from the earlier attempt. It used to
   see "nothing staged", return success and mark the handover completed while
