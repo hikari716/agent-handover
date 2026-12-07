@@ -7,6 +7,9 @@
 - Fix: `GitBackend.publish()` commits only the configured `paths`; files the
   user had staged elsewhere are no longer swept into (and pushed with) the
   handover commit.
+
+## 0.5.2 — 2026-12-07
+
 - Fix: `GitBackend.publish()` retried after a failed push (the engine keeps
   `publish` pending) now pushes the commit from the earlier attempt. It used to
   see "nothing staged", return success and mark the handover completed while
