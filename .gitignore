@@ -14,3 +14,4 @@ CLAUDE.md.bak_*
 
 # ops ticket results — never publish
 .claude_inbox/
+.coverage
