@@ -10,6 +10,9 @@
   dated" behavior (a second session on the same day erased the first note).
   Layers 2 and 3 still overwrite.
 - 24 new unit tests (178 total); branch coverage 98% -> 99%.
+
+## 0.5.2 — 2026-12-07
+
 - Fix: `GitBackend.publish()` retried after a failed push (the engine keeps
   `publish` pending) now pushes the commit from the earlier attempt. It used to
   see "nothing staged", return success and mark the handover completed while
