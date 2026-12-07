@@ -86,6 +86,7 @@ In your agent's bootstrap (CLAUDE.md / AGENTS.md):
 
 ```bash
 agent-handover check   # exit 1 → finish the interrupted handover first
+                       # exit 3 → checkpoint file is corrupt; inspect it by hand
 agent-handover status  # human-readable: which steps are done / pending
 ```
 
@@ -194,7 +195,10 @@ script and the `AGENTS.md` block.
 - [x] adapter: **OpenCode** (`AGENTS.md` bootstrap + end-of-session handover)
 - [x] `agent-handover run` with declarative step config (TOML)
 - [ ] handover quality scoring (was the note actually useful next session?)
+- [ ] adapter: **Grok Build** (next — planned, not yet released)
 - [ ] adapters: NotebookLM, sqlite-vec
+
+In progress (not part of this package yet): Dots Coordinator, phone approvals via T3 Code.
 
 Issues and PRs welcome — especially reports from other agent stacks
 (Codex CLI, Cline, OpenCode).
