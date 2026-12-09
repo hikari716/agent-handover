@@ -1,12 +1,12 @@
 """Regression guards for the shared AGENTS.md helper.
 
-Codex and OpenCode share one block/installer implementation
+Codex, OpenCode and Grok Build share one block/installer implementation
 (`agent_handover.adapters._agents_md`). These tests lock the invariants that
 refactor must never break.
 """
 from pathlib import Path
 
-from agent_handover.adapters import _agents_md, codex, opencode
+from agent_handover.adapters import _agents_md, codex, grok, opencode
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
 
@@ -34,3 +34,16 @@ def test_render_block_includes_checkpoint_and_hint():
     block = _agents_md.render_block("cp/here.json", "examples/x/end_of_session.py")
     assert "cp/here.json" in block
     assert "examples/x/end_of_session.py" in block
+
+
+def test_grok_block_matches_committed_example():
+    """The Grok Build AGENTS.md block must stay byte-identical to the shipped example."""
+    committed = (REPO_ROOT / "examples" / "grok-build" / "AGENTS.md").read_text(
+        encoding="utf-8"
+    ).rstrip("\n")
+    assert grok.agents_md_block() == committed
+
+
+def test_grok_markers_match_shared_helper():
+    assert grok.BEGIN_MARKER == _agents_md.BEGIN_MARKER
+    assert grok.END_MARKER == _agents_md.END_MARKER

@@ -2,6 +2,20 @@
 
 ## Unreleased
 
+## 0.6.0 — 2026-12-09
+
+- New: Grok Build adapter (`agent_handover.adapters.grok`): `AGENTS.md`
+  bootstrap block + `build_grok_handover_engine(...)`, with
+  `examples/grok-build/` and a recorded real `grok -p` round trip.
+- New: `agent-handover status --json` prints one machine-readable JSON object
+  (`status`, `steps`, `pending`, `started_at`, `finished_at`). Thanks
+  @AnayGarodia (#11).
+- New: `agent-handover run --dry-run` prints the resolved plan (memory dir,
+  tag, checkpoint, backend, steps) and executes nothing. Thanks @AnayGarodia
+  (#12).
+- New: `$AGENT_HANDOVER_CHECKPOINT` sets the default checkpoint path for
+  `check`/`status`/`run`; `--checkpoint` still wins. Thanks @AnayGarodia (#13).
+
 ## 0.5.2 — 2026-12-07
 
 - Fix: `GitBackend.publish()` retried after a failed push (the engine keeps

@@ -2,7 +2,7 @@
 
 **Session handover engine for AI coding agents: checkpointed, resumable, backend-agnostic persistent memory.**
 
-AI coding agents (Claude Code, Codex, OpenCode, Cline, ...) are stateless between
+AI coding agents (Claude Code, Codex, OpenCode, Cline, Grok Build, ...) are stateless between
 sessions. Every new session starts with re-explaining the project, the decisions
 already made, and what was left half-done. `agent-handover` is the small piece of
 infrastructure that fixes this: at the end of a session the agent writes a
@@ -89,6 +89,30 @@ agent-handover check   # exit 1 → finish the interrupted handover first
                        # exit 3 → checkpoint file is corrupt; inspect it by hand
 ```
 
+For automation and dashboards, `status --json` emits one JSON object without
+extra log output:
+
+```bash
+agent-handover status --json
+# {"status":"in_progress","steps":{"publish":"pending"},"pending":["publish"],...}
+```
+
+The object always includes `status`, `steps`, `pending`, `started_at`, and
+`finished_at`. Human-readable output remains the default.
+
+`--checkpoint` defaults to `.agent-handover/checkpoint.json`. To set the path
+once for every command — useful when one repo is driven by several agents or
+worktrees — export `AGENT_HANDOVER_CHECKPOINT`:
+
+```bash
+export AGENT_HANDOVER_CHECKPOINT=.agent-handover/worktree-a.json
+agent-handover check   # uses the env var; --checkpoint still wins over it
+```
+
+Precedence: `--checkpoint` > `$AGENT_HANDOVER_CHECKPOINT` > the built-in
+default (for `run`, the env var also beats `[handover].checkpoint` in the
+config file, like any other CLI override).
+
 ## Declarative handover (`agent-handover run`)
 
 Don't want to write Python? Describe the handover in a TOML file and run it from
@@ -103,6 +127,14 @@ agent-handover run --config .agent-handover/handover.toml --note "wip" --no-push
 CLI flags (`--note`, `--current-state`, `--no-push`, `--checkpoint`) override the
 file, so one config serves every session. See
 [`examples/run/`](./examples/run/) for a starter `handover.toml`.
+
+To preview a run before wiring it into a hook, `--dry-run` prints the resolved
+plan (memory_dir, tag, checkpoint, backend, step order) and exits 0 without
+executing any step — no file writes, no git:
+
+```bash
+agent-handover run --config .agent-handover/handover.toml --dry-run
+```
 
 ## Use with Codex CLI
 
@@ -182,6 +214,31 @@ engine.run()                              # writes memory/, publishes, checkpoin
 See [`examples/opencode/`](./examples/opencode/) for a runnable end-of-session
 script and the `AGENTS.md` block.
 
+## Use with Grok Build
+
+A first-class adapter for Grok Build, xAI's coding agent CLI (`grok`). Grok
+reads `AGENTS.md` project rules (repo root down to the working directory, plus
+a global `~/.grok/AGENTS.md`; project rules load at startup in a trusted
+folder), so this adapter shares the block and installer with Codex and
+OpenCode — only the example path and engine tag differ:
+
+```python
+from agent_handover.adapters.grok import install_agents_md, build_grok_handover_engine
+
+install_agents_md("AGENTS.md")            # Grok runs `agent-handover check` on start
+
+engine = build_grok_handover_engine(      # one call for the end-of-session hook
+    session_note="merged community PRs; released v0.6.0",
+    current_state="Grok Build adapter shipped; next: handover quality scoring",
+)
+engine.run()                              # writes memory/, publishes, checkpointed
+```
+
+Non-interactive: `grok -p --always-approve "Run the end-of-session handover
+described in AGENTS.md"` writes the handover at the end of a scripted run.
+See [`examples/grok-build/`](./examples/grok-build/) for the runnable script,
+the `AGENTS.md` block, and a recorded real `grok -p` round trip.
+
 ## Status & roadmap
 
 - [x] checkpointed engine, 3-layer Markdown store, git backend, pause guardrail
@@ -189,15 +246,20 @@ script and the `AGENTS.md` block.
 - [x] example: **Claude Code** (`CLAUDE.md` bootstrap + end-of-session handover)
 - [x] adapter: **Cline** (`.clinerules/` rule file + end-of-session handover)
 - [x] adapter: **OpenCode** (`AGENTS.md` bootstrap + end-of-session handover)
+- [x] adapter: **Grok Build** (`AGENTS.md` bootstrap + end-of-session handover)
 - [x] `agent-handover run` with declarative step config (TOML)
 - [ ] handover quality scoring (was the note actually useful next session?)
-- [ ] adapter: **Grok Build** (next — planned, not yet released)
 - [ ] adapters: NotebookLM, sqlite-vec
 
 In progress (not part of this package yet): Dots Coordinator, phone approvals via T3 Code.
 
 Issues and PRs welcome — especially reports from other agent stacks
-(Codex CLI, Cline, OpenCode).
+(Codex CLI, Cline, OpenCode, Grok Build). Thanks to
+[@AnayGarodia](https://github.com/AnayGarodia) for `status --json`,
+`run --dry-run` and `$AGENT_HANDOVER_CHECKPOINT` (#11, #12, #13).
+
+Developed with AI collaboration (Claude Code, Grok Build): the Grok Build
+adapter tests were drafted with Grok Build and reviewed by Claude Code.
 
 ## License
 
