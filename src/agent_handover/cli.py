@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
 import sys
 from pathlib import Path
 
@@ -25,15 +26,26 @@ EXIT_ERROR = 1          # `run` failed (bad config, failed step, paused)
 EXIT_UNREADABLE = 3     # `check`/`status`: checkpoint file corrupt or invalid
 
 
+def _default_checkpoint(fallback: Path | None = DEFAULT_CHECKPOINT) -> Path | None:
+    """Checkpoint default: $AGENT_HANDOVER_CHECKPOINT, then ``fallback``.
+
+    Precedence is ``--checkpoint`` > ``$AGENT_HANDOVER_CHECKPOINT`` > default,
+    so one repo driven from several agents or worktrees can set the path once
+    via the environment.
+    """
+    env = os.environ.get("AGENT_HANDOVER_CHECKPOINT")
+    return Path(env) if env else fallback
+
+
 def _build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(prog="agent-handover")
     sub = parser.add_subparsers(dest="command", required=True)
 
     p_check = sub.add_parser("check", help="session-start guard (exit 0/1/2, 3=unreadable)")
-    p_check.add_argument("--checkpoint", type=Path, default=DEFAULT_CHECKPOINT)
+    p_check.add_argument("--checkpoint", type=Path, default=_default_checkpoint())
 
     p_status = sub.add_parser("status", help="print checkpoint state")
-    p_status.add_argument("--checkpoint", type=Path, default=DEFAULT_CHECKPOINT)
+    p_status.add_argument("--checkpoint", type=Path, default=_default_checkpoint())
     p_status.add_argument(
         "--json", dest="json_output", action="store_true", help="print machine-readable JSON"
     )
@@ -43,7 +55,7 @@ def _build_parser() -> argparse.ArgumentParser:
     p_run.add_argument("--note", default=None, help="session note (overrides [note].session)")
     p_run.add_argument("--current-state", default=None, help="overrides [note].current_state")
     p_run.add_argument("--no-push", action="store_true", help="force local-only (no git push)")
-    p_run.add_argument("--checkpoint", type=Path, default=None,
+    p_run.add_argument("--checkpoint", type=Path, default=_default_checkpoint(fallback=None),
                        help="override [handover].checkpoint")
     p_run.add_argument("--dry-run", action="store_true",
                        help="print the resolved plan and exit without executing any step")
