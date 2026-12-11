@@ -129,3 +129,17 @@ def test_key_is_never_sent_to_a_non_xai_host(mod, monkeypatch, base):
     with pytest.raises(ValueError, match="x.ai"):
         mod.summarize_with_grok("log", transport=t)
     assert t.calls == []
+
+
+def test_key_is_redacted_from_prompt_and_from_memory(mod, monkeypatch, tmp_path):
+    fake = "synthetic" + "-dummy-" + "value" * 3  # not a real credential
+    monkeypatch.setenv("XAI_API_KEY", fake)
+    monkeypatch.delenv("XAI_BASE_URL", raising=False)
+    echo = json.dumps({"session_note": "used " + fake, "current_state": "configured " + fake})
+    t = FakeTransport(echo)
+    mem = tmp_path / "memory"
+    mod.run_handover("env var is " + fake, memory_dir=mem, checkpoint=tmp_path / "cp.json", transport=t)
+    assert fake not in json.dumps(t.calls[0][2])
+    text = "\n".join(p.read_text(encoding="utf-8") for p in mem.rglob("*") if p.is_file())
+    assert fake not in text
+    assert "[redacted]" in text

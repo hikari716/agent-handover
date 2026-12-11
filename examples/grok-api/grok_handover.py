@@ -37,6 +37,7 @@ DEFAULT_BASE_URL = "https://api.x.ai/v1"
 DEFAULT_MODEL = "grok-4"
 API_KEY_ENV = "XAI_API_KEY"
 MAX_TRANSCRIPT_CHARS = 20_000
+REDACTED = "[redacted]"
 
 SYSTEM_PROMPT = (
     "You write handover notes for AI coding agents. Read the session "
@@ -112,10 +113,12 @@ def summarize_with_grok(
     if not key:
         raise RuntimeError(f"{API_KEY_ENV} is not set")
     url = _checked_base_url(base_url or os.environ.get("XAI_BASE_URL") or DEFAULT_BASE_URL)
+    transcript = transcript.replace(key, REDACTED)  # never echo the key into the prompt
     payload = build_request(transcript, model=model or os.environ.get("XAI_MODEL") or DEFAULT_MODEL)
     headers = {"Authorization": f"Bearer {key}", "Content-Type": "application/json"}
     raw = transport(url + "/chat/completions", headers, json.dumps(payload).encode("utf-8"))
-    return parse_reply(raw)
+    note, state = parse_reply(raw)
+    return note.replace(key, REDACTED), state.replace(key, REDACTED)  # nor into memory/
 
 
 def run_handover(
