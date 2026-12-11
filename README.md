@@ -239,6 +239,23 @@ described in AGENTS.md"` writes the handover at the end of a scripted run.
 See [`examples/grok-build/`](./examples/grok-build/) for the runnable script,
 the `AGENTS.md` block, and a recorded real `grok -p` round trip.
 
+## Using with Grok (xAI API)
+
+Grok can also *write* the handover. The xAI API is OpenAI-compatible
+(`https://api.x.ai/v1`), so [`examples/grok-api/grok_handover.py`](./examples/grok-api/grok_handover.py)
+uses only the standard library: it sends the session transcript to
+`/chat/completions`, Grok returns a short `session_note` + `current_state`,
+and the Grok adapter's checkpointed engine writes them into `memory/`.
+
+```bash
+export XAI_API_KEY=...                  # read from the environment only, never logged
+python examples/grok-api/grok_handover.py session.log   # or `-` for stdin
+```
+
+Optional: `XAI_MODEL` (default `grok-4`), `XAI_BASE_URL`, `AH_PUSH=1` to
+publish `memory/` via git (default: local only). The HTTP call is injectable,
+so the tests (`tests/test_example_grok_api.py`) run offline with a mock.
+
 ## Status & roadmap
 
 - [x] checkpointed engine, 3-layer Markdown store, git backend, pause guardrail

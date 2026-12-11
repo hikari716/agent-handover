@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- New: `examples/grok-api/grok_handover.py` — Grok (xAI API, OpenAI-compatible)
+  summarizes a session transcript into the handover note; stdlib only, key from
+  `XAI_API_KEY`; offline tests with a mocked transport. README "Using with Grok".
+
 ## 0.6.0 — 2026-12-09
 
 - New: Grok Build adapter (`agent_handover.adapters.grok`): `AGENTS.md`
