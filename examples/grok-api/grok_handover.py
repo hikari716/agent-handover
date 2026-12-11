@@ -24,6 +24,7 @@ from __future__ import annotations
 import json
 import os
 import sys
+import urllib.error
 import urllib.request
 from pathlib import Path
 from typing import Callable
@@ -46,9 +47,19 @@ SYSTEM_PROMPT = (
 Transport = Callable[[str, dict, bytes], bytes]
 
 
+class _NoRedirect(urllib.request.HTTPRedirectHandler):
+    """Refuse every redirect so the Authorization header never leaves the API host."""
+
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        raise urllib.error.HTTPError(req.full_url, code, f"refusing redirect to {newurl}", headers, fp)
+
+
 def _urllib_transport(url: str, headers: dict, body: bytes) -> bytes:
+    if not url.startswith("https://"):
+        raise ValueError("XAI_BASE_URL must use https")
     req = urllib.request.Request(url, data=body, headers=headers, method="POST")
-    with urllib.request.urlopen(req, timeout=60) as resp:  # noqa: S310 (fixed https URL)
+    opener = urllib.request.build_opener(_NoRedirect)
+    with opener.open(req, timeout=60) as resp:  # noqa: S310 (https only, no redirects)
         return resp.read()
 
 

@@ -101,3 +101,18 @@ def test_run_handover_writes_memory_locally(mod, monkeypatch, tmp_path):
 def test_main_requires_an_argument(mod, capsys):
     assert mod.main([]) == 2
     assert "usage" in capsys.readouterr().err
+
+
+def test_transport_refuses_redirects(mod):
+    import urllib.error
+    import urllib.request
+
+    handler = mod._NoRedirect()
+    req = urllib.request.Request("https://api.x.ai/v1/chat/completions", headers={"Authorization": "Bearer k"})
+    with pytest.raises(urllib.error.HTTPError, match="refusing redirect"):
+        handler.redirect_request(req, None, 302, "Found", {}, "https://evil.test/")
+
+
+def test_transport_rejects_plain_http(mod):
+    with pytest.raises(ValueError, match="https"):
+        mod._urllib_transport("http://api.x.ai/v1/chat/completions", {}, b"{}")
