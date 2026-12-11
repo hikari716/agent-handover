@@ -255,8 +255,8 @@ python examples/grok-api/grok_handover.py session.log   # or `-` for stdin
 Optional: `XAI_MODEL` (default `grok-4`), `XAI_BASE_URL`, `AH_PUSH=1` to
 publish `memory/` via git (default: local only). The HTTP call is injectable,
 so the tests (`tests/test_example_grok_api.py`) run offline with a mock;
-the real transport is https-only and refuses redirects (the key never leaves
-the API host).
+`XAI_BASE_URL` must be https on an `x.ai` host and the real transport
+refuses redirects, so the key is only ever sent to xAI.
 
 ## Status & roadmap
 

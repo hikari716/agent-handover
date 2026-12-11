@@ -16,7 +16,8 @@ script needs only the standard library -- no SDK, no extra dependency.
 Environment:
     XAI_API_KEY   required. Read from the environment only; never printed.
     XAI_MODEL     optional model id (default: ``grok-4``).
-    XAI_BASE_URL  optional (default: ``https://api.x.ai/v1``).
+    XAI_BASE_URL  optional (default: ``https://api.x.ai/v1``). Must be https on
+                  an ``x.ai`` host, so the key is only ever sent to xAI.
     AH_PUSH       ``1`` to publish ``memory/`` via git (default ``0``: local).
 """
 from __future__ import annotations
@@ -27,6 +28,7 @@ import sys
 import urllib.error
 import urllib.request
 from pathlib import Path
+from urllib.parse import urlsplit
 from typing import Callable
 
 from agent_handover.adapters.grok import build_grok_handover_engine
@@ -61,6 +63,15 @@ def _urllib_transport(url: str, headers: dict, body: bytes) -> bytes:
     opener = urllib.request.build_opener(_NoRedirect)
     with opener.open(req, timeout=60) as resp:  # noqa: S310 (https only, no redirects)
         return resp.read()
+
+
+def _checked_base_url(url: str) -> str:
+    """Allow only https URLs on an x.ai host: the API key must never go elsewhere."""
+    parts = urlsplit(url)
+    host = (parts.hostname or "").lower()
+    if parts.scheme != "https" or not (host == "x.ai" or host.endswith(".x.ai")):
+        raise ValueError("XAI_BASE_URL must be an https URL on an x.ai host")
+    return url.rstrip("/")
 
 
 def build_request(transcript: str, *, model: str = DEFAULT_MODEL) -> dict:
@@ -100,7 +111,7 @@ def summarize_with_grok(
     key = api_key if api_key is not None else os.environ.get(API_KEY_ENV, "")
     if not key:
         raise RuntimeError(f"{API_KEY_ENV} is not set")
-    url = (base_url or os.environ.get("XAI_BASE_URL") or DEFAULT_BASE_URL).rstrip("/")
+    url = _checked_base_url(base_url or os.environ.get("XAI_BASE_URL") or DEFAULT_BASE_URL)
     payload = build_request(transcript, model=model or os.environ.get("XAI_MODEL") or DEFAULT_MODEL)
     headers = {"Authorization": f"Bearer {key}", "Content-Type": "application/json"}
     raw = transport(url + "/chat/completions", headers, json.dumps(payload).encode("utf-8"))

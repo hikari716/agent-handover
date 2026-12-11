@@ -50,10 +50,10 @@ def test_request_goes_to_xai_openai_compatible_endpoint(mod, monkeypatch):
 def test_model_and_base_url_overridable_by_env(mod, monkeypatch):
     monkeypatch.setenv("XAI_API_KEY", "k")
     monkeypatch.setenv("XAI_MODEL", "grok-custom")
-    monkeypatch.setenv("XAI_BASE_URL", "https://example.test/v1/")
+    monkeypatch.setenv("XAI_BASE_URL", "https://us-east-1.api.x.ai/v1/")
     t = FakeTransport(GOOD)
     mod.summarize_with_grok("log", transport=t)
-    assert t.calls[0][0] == "https://example.test/v1/chat/completions"
+    assert t.calls[0][0] == "https://us-east-1.api.x.ai/v1/chat/completions"
     assert t.calls[0][2]["model"] == "grok-custom"
 
 
@@ -116,3 +116,16 @@ def test_transport_refuses_redirects(mod):
 def test_transport_rejects_plain_http(mod):
     with pytest.raises(ValueError, match="https"):
         mod._urllib_transport("http://api.x.ai/v1/chat/completions", {}, b"{}")
+
+
+@pytest.mark.parametrize(
+    "base",
+    ["https://example.test/v1", "http://api.x.ai/v1", "https://api.x.ai.evil.test/v1", "https://evilx.ai/v1"],
+)
+def test_key_is_never_sent_to_a_non_xai_host(mod, monkeypatch, base):
+    monkeypatch.setenv("XAI_API_KEY", "k")
+    monkeypatch.setenv("XAI_BASE_URL", base)
+    t = FakeTransport(GOOD)
+    with pytest.raises(ValueError, match="x.ai"):
+        mod.summarize_with_grok("log", transport=t)
+    assert t.calls == []
