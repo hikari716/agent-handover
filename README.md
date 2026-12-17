@@ -23,17 +23,17 @@ multiple machines and agents since 2025.
 ## Design
 
 ```
-┌─ session ends ──────────────────────────────────────────────┐
-│  HandoverEngine(steps, checkpoint, pause_file)              │
-│    step 1: collect session facts          ── checkpointed   │
-│    step 2: MemoryStore.write(layer=1...)  ── checkpointed   │
-│    step 3: MemoryStore.write(layer=2...)  ── checkpointed   │
-│    step 4: GitBackend.publish(...)        ── checkpointed   │
-└──────────────────────────────────────────────────────────────┘
-┌─ next session starts ───────────────────────────────────────┐
-│  $ agent-handover check    # 0=clean  1=RESUME  2=completed │
-│  read layer2/current-state.md  →  agent has context again   │
-└──────────────────────────────────────────────────────────────┘
+┌─ session ends ────────────────────────────────────────────────────────────┐
+│  HandoverEngine(steps, checkpoint, pause_file)                            │
+│    step 1: collect session facts          ── checkpointed                 │
+│    step 2: MemoryStore.write(layer=1...)  ── checkpointed                 │
+│    step 3: MemoryStore.write(layer=2...)  ── checkpointed                 │
+│    step 4: GitBackend.publish(...)        ── checkpointed                 │
+└───────────────────────────────────────────────────────────────────────────┘
+┌─ next session starts ─────────────────────────────────────────────────────┐
+│  $ agent-handover check    # 0=clean  1=RESUME  2=completed  3=unreadable │
+│  read layer2/current-state.md  →  agent has context again                 │
+└───────────────────────────────────────────────────────────────────────────┘
 ```
 
 **Three memory layers, all plain Markdown** (git-friendly, diff-able, readable
@@ -41,9 +41,9 @@ by humans and any agent that can read a file):
 
 | Layer | File pattern | Semantics |
 |---|---|---|
-| 1 | `layer1/YYYY-MM/<tag>-<date>.md` | session notes (append, dated) |
+| 1 | `layer1/YYYY-MM/<tag>-<date>.md` | dated session notes; same day and tag overwrite the earlier note |
 | 2 | `layer2/current-state.md` | "where are we now" (always overwritten) |
-| 3 | `layer3/YYYY-MM-<tag>-archive.md` | monthly compaction of old notes |
+| 3 | `layer3/YYYY-MM-<tag>-archive.md` | monthly archive file the user writes; nothing compacts automatically |
 
 **Three rules learned in production:**
 
@@ -70,11 +70,18 @@ store = MemoryStore("memory/")
 cp = Checkpoint(".agent-handover/checkpoint.json")
 git = GitBackend(".", paths=["memory/"])
 
+
+def publish_or_raise() -> None:
+    # publish() returns False on failure. Raise so this step stays pending.
+    if not git.publish("handover: session sync"):
+        raise RuntimeError(f"git publish failed: {git.last_error}")
+
+
 engine = HandoverEngine(
     steps=[
         Step("session_note", lambda: store.write(1, notes, tag="refactor")),
         Step("current_state", lambda: store.write(2, snapshot)),
-        Step("publish", lambda: git.publish("handover: session sync")),
+        Step("publish", publish_or_raise),
     ],
     checkpoint=cp,
     pause_file=Path.home() / ".agent_handover" / "PAUSE",
